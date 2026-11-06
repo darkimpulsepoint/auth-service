@@ -58,6 +58,7 @@ class AuthControllerIntegrationTest {
     private CredentialRepository credentialRepository;
 
     private RestClient rest;
+    private RestClient admin;
 
     @BeforeEach
     void setUp() {
@@ -69,6 +70,7 @@ class AuthControllerIntegrationTest {
         credentialRepository.findAll().stream()
                 .filter(credential -> credential.getRole() == Role.USER)
                 .forEach(credentialRepository::delete);
+        admin = clientWithToken(login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody().accessToken());
     }
 
     @Test
@@ -87,7 +89,7 @@ class AuthControllerIntegrationTest {
     void saveCredentials_withTakenLogin_returns409() {
         save("ivan", "password123", 10L);
 
-        ResponseEntity<ApiError> response = rest.post().uri(AUTH + "/credentials")
+        ResponseEntity<ApiError> response = admin.post().uri(AUTH + "/credentials")
                 .body(new SaveCredentialsRequest("ivan", "password123", 11L))
                 .retrieve().toEntity(ApiError.class);
 
@@ -97,12 +99,58 @@ class AuthControllerIntegrationTest {
 
     @Test
     void saveCredentials_withInvalidBody_returns400() {
-        ResponseEntity<ApiError> response = rest.post().uri(AUTH + "/credentials")
+        ResponseEntity<ApiError> response = admin.post().uri(AUTH + "/credentials")
                 .body(new SaveCredentialsRequest("i", "short", null))
                 .retrieve().toEntity(ApiError.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().validationErrors()).containsKeys("login", "password", "userId");
+    }
+
+    @Test
+    void saveCredentials_withoutToken_returns401AndStoresNothing() {
+        ResponseEntity<ApiError> response = rest.post().uri(AUTH + "/credentials")
+                .body(new SaveCredentialsRequest("attacker", "password123", 10L))
+                .retrieve().toEntity(ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(credentialRepository.findByLogin("attacker")).isEmpty();
+    }
+
+    @Test
+    void saveCredentials_withUserToken_returns403AndStoresNothing() {
+        save("ivan", "password123", 10L);
+        String userToken = login("ivan", "password123").getBody().accessToken();
+
+        ResponseEntity<ApiError> response = clientWithToken(userToken).post().uri(AUTH + "/credentials")
+                .body(new SaveCredentialsRequest("attacker", "password123", 11L))
+                .retrieve().toEntity(ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(credentialRepository.findByLogin("attacker")).isEmpty();
+    }
+
+    @Test
+    void saveCredentials_withAdminRefreshToken_returns401() {
+        String refreshToken = login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody().refreshToken();
+
+        ResponseEntity<ApiError> response = clientWithToken(refreshToken).post().uri(AUTH + "/credentials")
+                .body(new SaveCredentialsRequest("attacker", "password123", 10L))
+                .retrieve().toEntity(ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(credentialRepository.findByLogin("attacker")).isEmpty();
+    }
+
+    @Test
+    void refresh_withStaleAuthorizationHeader_returns200() {
+        TokenResponse tokens = login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody();
+
+        ResponseEntity<TokenResponse> response = clientWithToken("stale-token").post().uri(AUTH + "/refresh")
+                .body(new RefreshTokenRequest(tokens.refreshToken()))
+                .retrieve().toEntity(TokenResponse.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -179,8 +227,14 @@ class AuthControllerIntegrationTest {
         assertThat(response.getBody().status()).isEqualTo(401);
     }
 
+    private RestClient clientWithToken(String token) {
+        return rest.mutate()
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .build();
+    }
+
     private ResponseEntity<CredentialResponse> save(String login, String password, Long userId) {
-        return rest.post().uri(AUTH + "/credentials")
+        return admin.post().uri(AUTH + "/credentials")
                 .body(new SaveCredentialsRequest(login, password, userId))
                 .retrieve().toEntity(CredentialResponse.class);
     }
