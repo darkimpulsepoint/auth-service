@@ -22,7 +22,7 @@ server:
   port: ${SERVER_PORT:8081}
 security:
   jwt:
-    secret: ${JWT_SECRET}
+    private-key: ${JWT_PRIVATE_KEY:}
     issuer: ${JWT_ISSUER:auth-service}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
     refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:7d}

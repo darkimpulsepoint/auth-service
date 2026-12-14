@@ -7,7 +7,7 @@ import by.darkimpulsepoint.authservice.security.JwtClaimNames;
 import by.darkimpulsepoint.authservice.security.JwtProperties;
 import by.darkimpulsepoint.authservice.security.TokenType;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -68,7 +68,7 @@ public class JwtService {
         if (credential.getUserId() != null) {
             claims.claim(JwtClaimNames.USER_ID, credential.getUserId());
         }
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 }

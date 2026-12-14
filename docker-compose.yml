@@ -26,7 +26,7 @@ services:
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: ${DB_NAME:-auth_service}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set and shared with user-service}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       ADMIN_LOGIN: ${ADMIN_LOGIN:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
