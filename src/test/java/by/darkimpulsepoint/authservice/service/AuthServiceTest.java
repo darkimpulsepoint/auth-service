@@ -38,13 +38,12 @@ class AuthServiceTest {
     private final CredentialRepository repository = mock(CredentialRepository.class);
     // low strength keeps the tests fast, the algorithm is the same
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
-    private final JwtService jwtService =
-            JwtServiceTest.jwtService("unit-test-secret-key-which-is-long-enough", Duration.ofMinutes(15));
+    private final JwtService jwtService = JwtServiceTest.jwtService();
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        JwtProperties properties = new JwtProperties("unused-secret-unused-secret-unused", "auth-service",
+        JwtProperties properties = new JwtProperties(null, "auth-service",
                 Duration.ofMinutes(15), Duration.ofDays(7));
         authService = new AuthService(repository, passwordEncoder, jwtService, properties);
         when(repository.save(any(Credential.class))).thenAnswer(invocation -> {

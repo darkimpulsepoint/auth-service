@@ -1,14 +1,15 @@
 package by.darkimpulsepoint.authservice.service;
 
-import by.darkimpulsepoint.authservice.config.SecurityConfig;
+import by.darkimpulsepoint.authservice.config.JwtConfig;
 import by.darkimpulsepoint.authservice.entity.Credential;
 import by.darkimpulsepoint.authservice.entity.Role;
 import by.darkimpulsepoint.authservice.exception.InvalidTokenException;
 import by.darkimpulsepoint.authservice.security.JwtClaimNames;
 import by.darkimpulsepoint.authservice.security.JwtProperties;
 import by.darkimpulsepoint.authservice.security.TokenType;
+import com.nimbusds.jose.jwk.RSAKey;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -16,15 +17,19 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtServiceTest {
 
-    private static final String SECRET = "unit-test-secret-key-which-is-long-enough";
+    private static final JwtProperties PROPERTIES =
+            new JwtProperties(null, "auth-service", Duration.ofMinutes(15), Duration.ofDays(7));
+    private static final JwtConfig CONFIG = new JwtConfig();
 
-    private final JwtService jwtService = jwtService(SECRET, Duration.ofMinutes(15));
+    private final RSAKey signingKey = CONFIG.signingKey(PROPERTIES);
+    private final JwtService jwtService = jwtService(signingKey);
 
     @Test
     void accessToken_containsUserIdRoleAndType() {
@@ -63,9 +68,8 @@ class JwtServiceTest {
     }
 
     @Test
-    void parse_tokenSignedWithAnotherSecret_throws() {
-        String foreign = jwtService("another-secret-key-which-is-long-enough", Duration.ofMinutes(15))
-                .generateAccessToken(credential(Role.ADMIN, null));
+    void parse_tokenSignedWithAnotherKey_throws() {
+        String foreign = jwtService().generateAccessToken(credential(Role.ADMIN, null));
 
         assertThatThrownBy(() -> jwtService.parse(foreign, TokenType.ACCESS))
                 .isInstanceOf(InvalidTokenException.class);
@@ -83,8 +87,8 @@ class JwtServiceTest {
                 .claim(JwtClaimNames.ROLE, "USER")
                 .claim(JwtClaimNames.TOKEN_TYPE, "access")
                 .build();
-        String expired = securityConfig(SECRET, Duration.ofMinutes(15)).jwtEncoder()
-                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+        String expired = CONFIG.jwtEncoder(signingKey)
+                .encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims))
                 .getTokenValue();
 
         assertThatThrownBy(() -> jwtService.parse(expired, TokenType.ACCESS))
@@ -97,18 +101,37 @@ class JwtServiceTest {
                 .isInstanceOf(InvalidTokenException.class);
     }
 
-    static JwtService jwtService(String secret, Duration accessTtl) {
-        JwtProperties properties = properties(secret, accessTtl);
-        SecurityConfig config = new SecurityConfig(properties, null);
-        return new JwtService(config.jwtEncoder(), config.jwtDecoder(), properties);
+    @Test
+    void signingKey_isReadFromPemAndFromSingleLine() throws Exception {
+        byte[] encoded = signingKey.toRSAPrivateKey().getEncoded();
+        String singleLine = Base64.getEncoder().encodeToString(encoded);
+        String pem = "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(encoded)
+                + "\n-----END PRIVATE KEY-----\n";
+
+        assertThat(CONFIG.signingKey(withKey(singleLine)).getKeyID()).isEqualTo(signingKey.getKeyID());
+        assertThat(CONFIG.signingKey(withKey(pem)).getKeyID()).isEqualTo(signingKey.getKeyID());
     }
 
-    private static SecurityConfig securityConfig(String secret, Duration accessTtl) {
-        return new SecurityConfig(properties(secret, accessTtl), null);
+    @Test
+    void signingKey_withInvalidValue_failsWithoutLeakingIt() {
+        JwtProperties invalid = withKey("not-a-key");
+
+        assertThatThrownBy(() -> CONFIG.signingKey(invalid))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_PRIVATE_KEY")
+                .hasMessageNotContaining("not-a-key");
     }
 
-    private static JwtProperties properties(String secret, Duration accessTtl) {
-        return new JwtProperties(secret, "auth-service", accessTtl, Duration.ofDays(7));
+    static JwtService jwtService() {
+        return jwtService(CONFIG.signingKey(PROPERTIES));
+    }
+
+    private static JwtService jwtService(RSAKey key) {
+        return new JwtService(CONFIG.jwtEncoder(key), CONFIG.jwtDecoder(key, PROPERTIES), PROPERTIES);
+    }
+
+    private static JwtProperties withKey(String privateKey) {
+        return new JwtProperties(privateKey, "auth-service", Duration.ofMinutes(15), Duration.ofDays(7));
     }
 
     static Credential credential(Role role, Long userId) {

@@ -11,6 +11,10 @@ import by.darkimpulsepoint.authservice.entity.Credential;
 import by.darkimpulsepoint.authservice.entity.Role;
 import by.darkimpulsepoint.authservice.exception.ApiError;
 import by.darkimpulsepoint.authservice.repository.CredentialRepository;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +50,6 @@ class AuthControllerIntegrationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("security.jwt.secret", () -> "integration-test-secret-key-for-hs256");
         registry.add("security.admin.login", () -> ADMIN_LOGIN);
         registry.add("security.admin.password", () -> ADMIN_PASSWORD);
     }
@@ -71,6 +74,19 @@ class AuthControllerIntegrationTest {
                 .filter(credential -> credential.getRole() == Role.USER)
                 .forEach(credentialRepository::delete);
         admin = clientWithToken(login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody().accessToken());
+    }
+
+    @Test
+    void jwks_isPublicAndVerifiesIssuedTokens() throws Exception {
+        ResponseEntity<String> response = rest.get().uri("/.well-known/jwks.json")
+                .retrieve().toEntity(String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        RSAKey key = JWKSet.parse(response.getBody()).getKeys().getFirst().toRSAKey();
+        assertThat(key.isPrivate()).isFalse();
+        SignedJWT token = SignedJWT.parse(login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody().accessToken());
+        assertThat(token.getHeader().getKeyID()).isEqualTo(key.getKeyID());
+        assertThat(token.verify(new RSASSAVerifier(key))).isTrue();
     }
 
     @Test
