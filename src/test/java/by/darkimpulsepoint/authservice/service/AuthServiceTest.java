@@ -69,6 +69,13 @@ class AuthServiceTest {
     }
 
     @Test
+    void deleteCredentialsByUserId_deletesCredentialsOfUser() {
+        authService.deleteCredentialsByUserId(7L);
+
+        verify(repository).deleteByUserId(7L);
+    }
+
+    @Test
     void samePassword_getsDifferentHashes() {
         authService.saveCredentials(new SaveCredentialsRequest("ivan", PASSWORD, 1L));
         authService.saveCredentials(new SaveCredentialsRequest("petr", PASSWORD, 2L));

@@ -143,6 +143,44 @@ class AuthControllerIntegrationTest {
     }
 
     @Test
+    void deleteCredentials_asAdmin_returns204AndIsIdempotent() {
+        save("ivan", "password123", 10L);
+
+        ResponseEntity<Void> first = admin.delete().uri(AUTH + "/credentials/{userId}", 10L)
+                .retrieve().toBodilessEntity();
+        ResponseEntity<Void> second = admin.delete().uri(AUTH + "/credentials/{userId}", 10L)
+                .retrieve().toBodilessEntity();
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(credentialRepository.findByLogin("ivan")).isEmpty();
+    }
+
+    @Test
+    void deleteCredentials_withUserToken_returns403AndKeepsCredentials() {
+        save("ivan", "password123", 10L);
+        String userToken = login("ivan", "password123").getBody().accessToken();
+
+        ResponseEntity<ApiError> response = clientWithToken(userToken).delete()
+                .uri(AUTH + "/credentials/{userId}", 10L)
+                .retrieve().toEntity(ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(credentialRepository.findByLogin("ivan")).isPresent();
+    }
+
+    @Test
+    void deleteCredentials_withoutToken_returns401() {
+        save("ivan", "password123", 10L);
+
+        ResponseEntity<ApiError> response = rest.delete().uri(AUTH + "/credentials/{userId}", 10L)
+                .retrieve().toEntity(ApiError.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(credentialRepository.findByLogin("ivan")).isPresent();
+    }
+
+    @Test
     void refresh_withStaleAuthorizationHeader_returns200() {
         TokenResponse tokens = login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody();
 

@@ -12,4 +12,6 @@ public interface CredentialRepository extends JpaRepository<Credential, Long> {
     boolean existsByLogin(String login);
 
     boolean existsByUserId(Long userId);
+
+    long deleteByUserId(Long userId);
 }

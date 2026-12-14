@@ -57,6 +57,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // the user id is trusted only from an admin, otherwise anyone could claim a foreign id
                         .requestMatchers(HttpMethod.POST, CREDENTIALS_PATH).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, CREDENTIALS_PATH + "/*").hasRole("ADMIN")
                         .requestMatchers("/api/v1/auth/**", "/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
@@ -117,7 +118,7 @@ public class SecurityConfig {
      */
     private BearerTokenResolver credentialsBearerTokenResolver() {
         BearerTokenResolver resolver = new DefaultBearerTokenResolver();
-        return request -> CREDENTIALS_PATH.equals(request.getRequestURI()) ? resolver.resolve(request) : null;
+        return request -> request.getRequestURI().startsWith(CREDENTIALS_PATH) ? resolver.resolve(request) : null;
     }
 
     private SecretKey secretKey() {

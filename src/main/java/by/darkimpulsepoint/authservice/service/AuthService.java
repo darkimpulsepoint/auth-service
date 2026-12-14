@@ -45,6 +45,15 @@ public class AuthService {
         this.dummyHash = passwordEncoder.encode("dummy-password");
     }
 
+    /**
+     * Compensation of a failed registration: removes the credentials bound to the user.
+     * Idempotent, so it can be repeated when it is unknown whether the credentials were saved.
+     */
+    @Transactional
+    public void deleteCredentialsByUserId(Long userId) {
+        credentialRepository.deleteByUserId(userId);
+    }
+
     @Transactional
     public CredentialResponse saveCredentials(SaveCredentialsRequest request) {
         if (credentialRepository.existsByLogin(request.login())) {
