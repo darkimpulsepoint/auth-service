@@ -29,3 +29,16 @@ security:
   admin:
     login: ${ADMIN_LOGIN:}
     password: ${ADMIN_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
