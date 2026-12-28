@@ -17,6 +17,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,6 +76,16 @@ class AuthControllerIntegrationTest {
                 .filter(credential -> credential.getRole() == Role.USER)
                 .forEach(credentialRepository::delete);
         admin = clientWithToken(login(ADMIN_LOGIN, ADMIN_PASSWORD).getBody().accessToken());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/actuator/health/liveness", "/actuator/health/readiness"})
+    void probe_withoutToken_returnsUp(String path) {
+        ResponseEntity<Health> response = rest.get().uri(path).retrieve().toEntity(Health.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo("UP");
     }
 
     @Test
@@ -307,5 +319,8 @@ class AuthControllerIntegrationTest {
                 .retrieve().toEntity(TokenValidationResponse.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         return response.getBody();
+    }
+
+    private record Health(String status) {
     }
 }
