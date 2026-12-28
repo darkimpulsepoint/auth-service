@@ -45,6 +45,10 @@ The `userId` of credentials decides whose data a token gives access to, so it is
 
 The admin account is created on startup from `ADMIN_LOGIN` / `ADMIN_PASSWORD` (it has no `userId`).
 
+## Health probes
+
+`/actuator/health/liveness` and `/actuator/health/readiness` (Spring Boot Actuator) are public, no token is needed. Readiness also checks the database (`db`). Kubernetes uses them as liveness and readiness probes, the manifests are in the `k8s` repository.
+
 ## Run
 
 ```bash
